@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## Unreleased
 
+## 0.5.0 - 2026-07-26
+
 ### Added
 
 - Added the public `niquests_mock.ANY` matcher for individual query parameter values, including compatibility with `unittest.mock.ANY` and custom equality matchers.
