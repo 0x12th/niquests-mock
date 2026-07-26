@@ -1,7 +1,7 @@
 from niquests.models import PreparedRequest
 
-from .matchers import RequestPattern
-from .models import UNSET
+from niquests_mock.matchers import RequestPattern
+from niquests_mock.models import UNSET
 
 
 def request_summary(request: PreparedRequest) -> str:

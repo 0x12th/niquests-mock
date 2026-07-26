@@ -148,6 +148,35 @@ The pytest plugin accepts these marker keyword arguments:
 
 Unknown marker keyword arguments raise `pytest.UsageError` so typos fail early.
 
+### Query Parameter Matchers
+
+Use `ANY` as an individual query parameter value when the parameter must be
+present but its value does not matter:
+
+```python
+import niquests
+import niquests_mock as nmock
+
+
+with nmock.MockRouter() as router:
+    route = router.get(
+        "https://api.example.test/lookup",
+        params={"user_id": nmock.ANY, "page": 5},
+    ).respond(json={"found": True})
+
+    response = niquests.get(
+        "https://api.example.test/lookup?user_id=user-42&page=5",
+    )
+
+route.assert_called_once()
+assert response.json() == {"found": True}
+```
+
+`unittest.mock.ANY` and other objects with compatible equality semantics work
+the same way; `niquests-mock` does not depend on `unittest.mock`. `ANY` is
+supported for individual values inside the `params` mapping, not as
+`params=ANY`.
+
 ### Matching Order and Precedence
 
 Routes are matched by the active router only. Nested routers use the innermost
@@ -179,6 +208,7 @@ from niquests_mock import MockRouter, build_response
 
 
 with MockRouter() as router:
+
     def create_job(request):
         return build_response(request, status_code=201, json={"id": 1})
 
@@ -205,6 +235,7 @@ from niquests_mock import MockRouter, build_response
 
 async def test_async_side_effect():
     async with MockRouter() as router:
+
         async def get_status(request):
             return build_response(request, status_code=200, json={"ok": True})
 

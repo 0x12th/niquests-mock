@@ -1,21 +1,23 @@
 import inspect
+from collections.abc import Callable
 from contextvars import ContextVar, Token
 from copy import deepcopy
 from functools import wraps
 from threading import RLock
-from typing import Any, cast
+from types import TracebackType
+from typing import Any, ParamSpec, TypeVar, cast
 from unittest.mock import patch
 
 from niquests.async_session import AsyncSession
 from niquests.models import PreparedRequest, Response
 from niquests.sessions import Session
 
-from .diagnostics import pattern_summary, request_summary
-from .exceptions import AllMockedAssertionError, NoMockAddress
-from .matchers import M, RequestPattern, _resolve_url
-from .models import UNSET, Call, UnsetType
-from .responses import build_response
-from .types import (
+from niquests_mock.diagnostics import pattern_summary, request_summary
+from niquests_mock.exceptions import AllMockedAssertionError, NoMockAddress
+from niquests_mock.matchers import M, RequestPattern, _resolve_url
+from niquests_mock.models import UNSET, Call, UnsetType
+from niquests_mock.responses import build_response
+from niquests_mock.types import (
     ContentMatcher,
     HeaderPattern,
     QueryPattern,
@@ -24,6 +26,9 @@ from .types import (
     TextMatcher,
     URLMatcher,
 )
+
+P = ParamSpec("P")
+R = TypeVar("R")
 
 
 def _route_summary(route: "MockRoute") -> str:
@@ -240,7 +245,7 @@ class MockRoute:
                 return None
             self._raise_side_effect()
             if callable(self._side_effect):
-                response = cast(SyncSideEffect, self._side_effect)(request)
+                response = cast("SyncSideEffect", self._side_effect)(request)
                 if response is None:
                     raise TypeError(
                         "Route side_effect must return niquests.Response or raise an exception."
@@ -264,14 +269,14 @@ class MockRoute:
                 return None
             self._raise_side_effect()
             if callable(self._side_effect):
-                response = cast(Any, self._side_effect)(request)
+                response = cast("Any", self._side_effect)(request)
                 if inspect.isawaitable(response):
                     response = await response
                 if response is None:
                     raise TypeError(
                         "Route side_effect must return niquests.Response or raise an exception."
                     )
-                return self._finalize(call, cast(Response, response))
+                return self._finalize(call, cast("Response", response))
             if self._return_value is not None:
                 return self._finalize(call, deepcopy(self._return_value))
             raise TypeError(
@@ -312,11 +317,11 @@ class MockRouter:
         self.start()
         return self
 
-    def __call__(self, func):
+    def __call__(self, func: Callable[P, R]) -> Callable[P, R]:
         if inspect.iscoroutinefunction(func):
 
             @wraps(func)
-            async def async_wrapper(*args: Any, **kwargs: Any):
+            async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
                 async with type(self)(
                     assert_all_mocked=self.assert_all_mocked,
                     assert_all_called=self.assert_all_called,
@@ -324,10 +329,10 @@ class MockRouter:
                 ):
                     return await func(*args, **kwargs)
 
-            return async_wrapper
+            return cast("Callable[P, R]", async_wrapper)
 
         @wraps(func)
-        def sync_wrapper(*args: Any, **kwargs: Any):
+        def sync_wrapper(*args: Any, **kwargs: Any) -> Any:
             with type(self)(
                 assert_all_mocked=self.assert_all_mocked,
                 assert_all_called=self.assert_all_called,
@@ -335,9 +340,14 @@ class MockRouter:
             ):
                 return func(*args, **kwargs)
 
-        return sync_wrapper
+        return cast("Callable[P, R]", sync_wrapper)
 
-    def __exit__(self, exc_type, exc, tb) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         self.stop()
         if exc_type is None:
             self.assert_all()
@@ -346,7 +356,12 @@ class MockRouter:
         self.start()
         return self
 
-    async def __aexit__(self, exc_type, exc, tb) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         self.stop()
         if exc_type is None:
             self.assert_all()
@@ -380,7 +395,7 @@ class MockRouter:
             session: Session,
             request: PreparedRequest,
             *,
-            _original=Session.send,
+            _original: Any = Session.send,
             **kwargs: Any,
         ) -> Response:
             router = cls.current_or_none()
@@ -400,7 +415,7 @@ class MockRouter:
             session: AsyncSession,
             request: PreparedRequest,
             *,
-            _original=AsyncSession.send,
+            _original: Any = AsyncSession.send,
             **kwargs: Any,
         ) -> Response:
             router = cls.current_or_none()

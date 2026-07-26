@@ -40,10 +40,10 @@ Changelog = "https://github.com/0x12th/niquests-mock/releases"
 
 [dependency-groups]
 dev = [
-    "pre-commit>=4.5.1",
-    "pytest>=8.4.2",
-    "ruff>=0.15.7",
-    "ty>=0.0.24",
+    "pre-commit>=4.6.1",
+    "pytest>=9.1.1",
+    "ruff>=0.16.0",
+    "ty>=0.0.63",
 ]
 
 [tool.pytest.ini_options]
@@ -55,10 +55,43 @@ src = ["src", "tests", "examples"]
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+select = ["ALL"]
+ignore = [
+    "ANN401",  # Dynamic matcher and response payload APIs intentionally accept Any.
+    "C901",    # Existing dispatch functions are clearer as linear guard clauses.
+    "COM812",  # Conflicts with the formatter.
+    "CPY001",  # The project-level LICENSE covers source files.
+    "D",       # Public API documentation is maintained in the README.
+    "EM101",   # Exception messages are clearer inline at their raise sites.
+    "EM102",
+    "PLR0911", # Matcher dispatch is clearer as guard clauses.
+    "PLR0912",
+    "PLR0913", # Public matcher APIs intentionally expose keyword-rich signatures.
+    "PLR2004", # HTTP status codes and protocol constants are meaningful inline.
+    "PLW1641", # Equality matchers are intentionally unhashable.
+    "PYI034",  # typing.Self is unavailable on the minimum supported Python.
+    "SIM117",  # Nested contexts often make test lifecycle assertions clearer.
+    "TRY003",  # Exception messages are specific to their raise sites.
+    "TRY301",  # Small validation branches are clearer without helper extraction.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"examples/*.py" = ["ANN", "S101"]
+"src/niquests_mock/exceptions.py" = ["N818"]
+"src/niquests_mock/matchers.py" = ["N802"]
+"src/niquests_mock/responses.py" = ["SLF001"]
+"src/niquests_mock/router.py" = ["SLF001"]
+"tests/*.py" = ["A002", "ANN", "ARG001", "BLE001", "PLC0415", "S101"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
 
 [tool.ruff.format]
 docstring-code-format = true
+
+[tool.ty.rules]
+all = "error"
+missing-override-decorator = "ignore"
 
 [[tool.uv.index]]
 name = "testpypi"
@@ -67,5 +100,5 @@ publish-url = "https://test.pypi.org/legacy/"
 explicit = true
 
 [build-system]
-requires = ["uv_build>=0.10.4,<0.12.0"]
+requires = ["uv_build>=0.11.32,<0.12.0"]
 build-backend = "uv_build"

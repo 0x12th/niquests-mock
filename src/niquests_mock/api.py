@@ -1,9 +1,19 @@
-from typing import Any
+from collections.abc import Callable
+from typing import Any, ParamSpec, TypeVar, overload
 
-from .matchers import RequestPattern
-from .models import UNSET, Call
-from .router import MockRoute, MockRouter
-from .types import ContentMatcher, HeaderPattern, QueryPattern, TextMatcher, URLMatcher
+from niquests_mock.matchers import RequestPattern
+from niquests_mock.models import UNSET, Call
+from niquests_mock.router import MockRoute, MockRouter
+from niquests_mock.types import (
+    ContentMatcher,
+    HeaderPattern,
+    QueryPattern,
+    TextMatcher,
+    URLMatcher,
+)
+
+P = ParamSpec("P")
+R = TypeVar("R")
 
 
 def current() -> MockRouter:
@@ -99,7 +109,27 @@ def options(url: URLMatcher | RequestPattern = None, **kwargs: Any) -> MockRoute
     return route(url, method="OPTIONS", **kwargs)
 
 
-def mock(func=None, /, **router_kwargs: Any):
+@overload
+def mock(
+    func: Callable[P, R],
+    /,
+    **router_kwargs: Any,
+) -> Callable[P, R]: ...
+
+
+@overload
+def mock(
+    func: None = None,
+    /,
+    **router_kwargs: Any,
+) -> MockRouter: ...
+
+
+def mock(
+    func: Callable[..., Any] | None = None,
+    /,
+    **router_kwargs: Any,
+) -> MockRouter | Callable[..., Any]:
     if func is None:
         return MockRouter(**router_kwargs)
     return MockRouter(**router_kwargs)(func)

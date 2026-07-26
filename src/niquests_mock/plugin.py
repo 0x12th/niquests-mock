@@ -1,7 +1,7 @@
+from collections.abc import Iterator
 from typing import TypedDict, cast
 
 import pytest
-from pytest import FixtureRequest
 
 from niquests_mock import MockRouter
 
@@ -15,7 +15,7 @@ class RouterKwargs(TypedDict, total=False):
 _ALLOWED_MARKER_KWARGS = frozenset(RouterKwargs.__annotations__)
 
 
-def _router_kwargs_from_marker(request: FixtureRequest) -> RouterKwargs:
+def _router_kwargs_from_marker(request: pytest.FixtureRequest) -> RouterKwargs:
     marker = request.node.get_closest_marker("niquests_mock")
     if marker is None:
         return {}
@@ -28,10 +28,10 @@ def _router_kwargs_from_marker(request: FixtureRequest) -> RouterKwargs:
         raise pytest.UsageError(
             f"Unknown niquests_mock marker kwargs: {unknown_keys}. Allowed kwargs: {allowed_keys}"
         )
-    return cast(RouterKwargs, kwargs)
+    return cast("RouterKwargs", kwargs)
 
 
-def pytest_configure(config) -> None:
+def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
         "niquests_mock(**kwargs): configure the niquests_mock fixture/router defaults for a test.",
@@ -39,7 +39,7 @@ def pytest_configure(config) -> None:
 
 
 @pytest.fixture
-def niquests_mock(request: FixtureRequest):
+def niquests_mock(request: pytest.FixtureRequest) -> Iterator[MockRouter]:
     kwargs = _router_kwargs_from_marker(request)
     with MockRouter(
         assert_all_mocked=kwargs.get("assert_all_mocked", True),
@@ -50,5 +50,5 @@ def niquests_mock(request: FixtureRequest):
 
 
 @pytest.fixture
-def respx_mock(niquests_mock: MockRouter):
-    yield niquests_mock
+def respx_mock(niquests_mock: MockRouter) -> MockRouter:
+    return niquests_mock

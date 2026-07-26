@@ -1,4 +1,4 @@
-from .api import (
+from niquests_mock.api import (
     calls,
     current,
     delete,
@@ -13,11 +13,12 @@ from .api import (
     request,
     route,
 )
-from .exceptions import AllMockedAssertionError, NoMockAddress
-from .matchers import M, RequestPattern, contains, endswith, regex, startswith, subset
-from .models import Call
-from .router import MockRoute, MockRouter, build_response
-from .types import (
+from niquests_mock.exceptions import AllMockedAssertionError, NoMockAddress
+from niquests_mock.matchers import M, RequestPattern, contains, endswith, regex, startswith, subset
+from niquests_mock.models import Call
+from niquests_mock.router import MockRoute, MockRouter, build_response
+from niquests_mock.sentinels import ANY
+from niquests_mock.types import (
     ContentMatcher,
     HeaderPattern,
     QueryPattern,
@@ -27,6 +28,7 @@ from .types import (
 )
 
 __all__ = [
+    "ANY",
     "AllMockedAssertionError",
     "Call",
     "ContentMatcher",

@@ -1,13 +1,13 @@
 from datetime import timedelta
 from http import HTTPStatus
-from typing import Any
+from typing import Any, cast
 
 import orjson
-from niquests.cookies import cookiejar_from_dict
+from niquests.cookies import RequestsCookieJar, cookiejar_from_dict
 from niquests.models import PreparedRequest, Response
 from niquests.structures import CaseInsensitiveDict
 
-from .models import UNSET, UnsetType
+from niquests_mock.models import UNSET, UnsetType
 
 
 def _response_bytes(
@@ -61,7 +61,7 @@ def build_response(
     response._content = body
     response._content_consumed = True
     if cookies:
-        response.cookies = cookiejar_from_dict(cookies)
+        response.cookies = cast("RequestsCookieJar", cookiejar_from_dict(cookies))
     if body is not None:
         response.headers.setdefault("Content-Length", str(len(body)))
     return response

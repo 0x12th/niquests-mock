@@ -7,6 +7,20 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## Unreleased
 
+### Added
+
+- Added the public `niquests_mock.ANY` matcher for individual query parameter values, including compatibility with `unittest.mock.ANY` and custom equality matchers.
+
+### Changed
+
+- Preserved matcher objects during query parameter normalization while retaining scalar, ordered duplicate-value, and parameter-presence semantics.
+- Updated the development toolchain and tightened Ruff, ty, and pre-commit validation.
+- Standardized internal package imports on absolute `niquests_mock.*` paths.
+
+### Fixed
+
+- Prevented `bytes` and `bytearray` query matcher values from being expanded into integer sequences.
+
 ## 0.4.0 - 2026-06-13
 
 ### Added

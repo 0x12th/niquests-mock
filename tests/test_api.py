@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from typing import Any
+from unittest.mock import ANY as UNITTEST_ANY
 
 import niquests
 import pytest
@@ -141,6 +142,75 @@ def test_query_matching_rejects_different_duplicate_value_order() -> None:
 
         with pytest.raises(NoMockAddress):
             niquests.get("https://api.example.test/search?tag=two&tag=one")
+
+
+@pytest.mark.parametrize("value", [b"abc", bytearray(b"abc")])
+def test_query_binary_value_is_not_expanded_into_integer_items(value: object) -> None:
+    with MockRouter() as router:
+        router.get(
+            "https://api.example.test/search",
+            params={"value": value},
+        ).respond(status_code=200)
+
+        with pytest.raises(NoMockAddress):
+            niquests.get("https://api.example.test/search?value=97&value=98&value=99")
+
+
+def test_query_param_any_matches_present_value() -> None:
+    with MockRouter() as router:
+        route = router.get(
+            "https://api.example.test/lookup",
+            params={"user_id": nmock.ANY, "page": 5},
+        ).respond(status_code=200)
+
+        response = niquests.get("https://api.example.test/lookup?user_id=arbitrary-value&page=5")
+
+    assert response.status_code == 200
+    route.assert_called_once()
+
+
+def test_query_param_accepts_unittest_mock_any() -> None:
+    with MockRouter() as router:
+        route = router.get(
+            "https://api.example.test/lookup",
+            params={"user_id": UNITTEST_ANY},
+        ).respond(status_code=200)
+
+        response = niquests.get("https://api.example.test/lookup?user_id=arbitrary-value")
+
+    assert response.status_code == 200
+    route.assert_called_once()
+
+
+def test_query_param_any_requires_parameter_to_be_present() -> None:
+    with MockRouter() as router:
+        router.get(
+            "https://api.example.test/lookup",
+            params={"user_id": nmock.ANY},
+        ).respond(status_code=200)
+
+        with pytest.raises(NoMockAddress):
+            niquests.get("https://api.example.test/lookup")
+
+
+def test_query_param_uses_custom_equality_matcher() -> None:
+    class StartsWithUser:
+        def __eq__(self, actual: object) -> bool:
+            return isinstance(actual, str) and actual.startswith("user-")
+
+    with MockRouter() as router:
+        route = router.get(
+            "https://api.example.test/lookup",
+            params={"user_id": StartsWithUser()},
+        ).respond(status_code=200)
+
+        response = niquests.get("https://api.example.test/lookup?user_id=user-42")
+
+        with pytest.raises(NoMockAddress):
+            niquests.get("https://api.example.test/lookup?user_id=account-42")
+
+    assert response.status_code == 200
+    route.assert_called_once()
 
 
 def test_header_matching_uses_niquests_case_insensitive_headers() -> None:
@@ -713,7 +783,9 @@ def test_niquests_mock_marker_rejects_unknown_kwargs(pytester: pytest.Pytester) 
     result.assert_outcomes(errors=1)
     result.stdout.fnmatch_lines(
         [
-            "*pytest.UsageError: Unknown niquests_mock marker kwargs: assert_all_moked. "
-            "Allowed kwargs: assert_all_called, assert_all_mocked, base_url*"
+            (
+                "*pytest.UsageError: Unknown niquests_mock marker kwargs: assert_all_moked. "
+                "Allowed kwargs: assert_all_called, assert_all_mocked, base_url*"
+            )
         ]
     )

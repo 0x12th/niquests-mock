@@ -1,7 +1,7 @@
-from niquests.exceptions import ConnectionError
+from niquests.exceptions import ConnectionError as NiquestsConnectionError
 
 
-class NoMockAddress(ConnectionError):
+class NoMockAddress(NiquestsConnectionError):
     """Raised when a request did not match any registered mock route."""
 
 

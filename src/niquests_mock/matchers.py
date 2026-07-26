@@ -1,4 +1,5 @@
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from re import Pattern
 from typing import Any, cast, overload
@@ -7,8 +8,8 @@ from urllib.parse import parse_qs, urljoin, urlparse
 import orjson
 from niquests.models import PreparedRequest
 
-from .models import UNSET, UnsetType
-from .types import (
+from niquests_mock.models import UNSET, UnsetType
+from niquests_mock.types import (
     ContentMatcher,
     HeaderPattern,
     JSONMatcher,
@@ -131,8 +132,6 @@ def regex(pattern: bytes) -> Pattern[bytes]: ...
 
 
 def regex(pattern: str | bytes) -> Pattern[str] | Pattern[bytes]:
-    import re
-
     return re.compile(pattern)
 
 
@@ -174,14 +173,20 @@ def _match_headers(headers: HeaderPattern | None, request: PreparedRequest) -> b
     return True
 
 
-def _normalize_query_value(value: Any) -> list[str]:
+def _normalize_query_item(value: Any) -> Any:
     if isinstance(value, (str, int, float, bool)):
-        return [str(value)]
-    return [str(item) for item in value]
+        return str(value)
+    return value
+
+
+def _normalize_query_value(value: Any) -> list[Any]:
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        return [_normalize_query_item(item) for item in value]
+    return [_normalize_query_item(value)]
 
 
 def _match_normalized_params(
-    expected_params: dict[str, list[str]] | None,
+    expected_params: dict[str, list[Any]] | None,
     request_url: str | None,
 ) -> bool:
     if not expected_params:
@@ -191,7 +196,12 @@ def _match_normalized_params(
     actual_params = parse_qs(urlparse(request_url).query, keep_blank_values=True)
     for key, expected in expected_params.items():
         actual = actual_params.get(key)
-        if actual is None or actual != expected:
+        if actual is None or len(actual) != len(expected):
+            return False
+        if any(
+            not _match_value(expected_value, actual_value)
+            for expected_value, actual_value in zip(expected, actual, strict=True)
+        ):
             return False
     return True
 
@@ -212,7 +222,7 @@ def _match_content(content: ContentMatcher, request: PreparedRequest) -> bool:
         return True
     actual = _body_bytes(request)
     if callable(content):
-        return bool(cast(Any, content)(actual))
+        return bool(cast("Any", content)(actual))
     if isinstance(content, Pattern):
         return actual is not None and content.search(actual) is not None
     if isinstance(content, str):
@@ -231,7 +241,7 @@ def _match_json(expected: JSONMatcher | UnsetType, request: PreparedRequest) -> 
     except orjson.JSONDecodeError:
         return False
     if callable(expected):
-        return bool(cast(Any, expected)(payload))
+        return bool(cast("Any", expected)(payload))
     return payload == expected
 
 
@@ -247,7 +257,7 @@ class RequestPattern:
     content: ContentMatcher = None
     json: JSONMatcher | UnsetType = UNSET
     _url_no_query: str | None = field(init=False, default=None, repr=False)
-    _normalized_params: dict[str, list[str]] | None = field(init=False, default=None, repr=False)
+    _normalized_params: dict[str, list[Any]] | None = field(init=False, default=None, repr=False)
     _needs_urlparse: bool = field(init=False, default=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -330,9 +340,7 @@ class RequestPattern:
             return False
         if not _match_content(self.content, request):
             return False
-        if not _match_json(self.json, request):
-            return False
-        return True
+        return _match_json(self.json, request)
 
     def describe(self) -> str:
         parts: list[str] = []

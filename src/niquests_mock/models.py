@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 from niquests.models import PreparedRequest, Response
 
 if TYPE_CHECKING:
-    from .router import MockRoute
+    from niquests_mock.router import MockRoute
 
 
 class UnsetType:

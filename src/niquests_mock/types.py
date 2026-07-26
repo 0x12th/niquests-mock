@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping
 from re import Pattern
 from typing import Any, TypeAlias
 
@@ -8,7 +8,7 @@ URLMatcher: TypeAlias = str | Pattern[str] | Callable[[str], bool] | None
 TextMatcher: TypeAlias = str | Pattern[str] | Callable[[str], bool]
 BytesMatcher: TypeAlias = bytes | Pattern[bytes] | Callable[[bytes | None], bool]
 ScalarMatcher: TypeAlias = str | int | float | bool
-QueryValue: TypeAlias = ScalarMatcher | Sequence[ScalarMatcher]
+QueryValue: TypeAlias = Any
 HeaderPattern: TypeAlias = Mapping[str, TextMatcher]
 QueryPattern: TypeAlias = Mapping[str, QueryValue]
 JSONMatcher: TypeAlias = Any | Callable[[Any], bool]
