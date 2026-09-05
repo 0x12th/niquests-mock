@@ -116,3 +116,25 @@ def test_custom_adapter_override_is_outside_interception():
         route = router.get("https://example.test/custom").respond(text="mocked")
         assert session.get("https://example.test/custom").text == "custom"
         route.assert_not_called()
+
+
+@pytest.mark.parametrize("body", [b"", b"first\nsecond\n", "snowman ☃".encode()])
+def test_async_stream_supports_real_response_reading_and_close(body):
+    from niquests.models import AsyncResponse
+
+    async def run():
+        async with niquests.AsyncSession() as session, MockRouter() as router:
+            route = router.get("https://example.test/stream").respond(content=body)
+            response = await session.get("https://example.test/stream", stream=True)
+            assert isinstance(response, AsyncResponse)
+            assert response is route.calls[0].response
+            chunks = [chunk async for chunk in await response.iter_content(chunk_size=2)]
+            assert b"".join(chunks) == body
+            await response.close()
+            cached = await session.get("https://example.test/stream", stream=True)
+            assert await cached.content == body
+            await cached.close()
+            async with await session.get("https://example.test/stream", stream=True) as managed:
+                assert await managed.content == body
+
+    asyncio.run(run())

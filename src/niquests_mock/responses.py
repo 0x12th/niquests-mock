@@ -3,12 +3,11 @@ from email.message import Message
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from io import BytesIO
-from types import SimpleNamespace
 from typing import Any, cast
 
 import orjson
 from niquests.cookies import RequestsCookieJar, cookiejar_from_dict, extract_cookies_to_jar
-from niquests.models import PreparedRequest, Response
+from niquests.models import AsyncResponse, PreparedRequest, Response
 from niquests.packages import urllib3
 from niquests.structures import CaseInsensitiveDict
 
@@ -39,6 +38,15 @@ def _reason_phrase(status_code: int, reason: str | None) -> str:
         return str(status_code)
 
 
+class _ResponseBody(BytesIO):
+    def __init__(self, body: bytes, message: Message) -> None:
+        super().__init__(body)
+        self.msg = message
+
+    def isclosed(self) -> bool:
+        return self.closed
+
+
 def ensure_raw(response: Response) -> None:
     """Supply the raw transport metadata used by Session cookies and redirects."""
     if response.raw is not None:
@@ -55,12 +63,33 @@ def ensure_raw(response: Response) -> None:
         if cookie.secure:
             encoded[cookie.name]["secure"] = True
         message["Set-Cookie"] = encoded[cookie.name].OutputString()
+    body = _ResponseBody(response.content or b"", message)
     response.raw = urllib3.HTTPResponse(
-        body=BytesIO(response.content or b""),
+        body=body,
         preload_content=False,
-        original_response=cast("Any", SimpleNamespace(msg=message)),
+        original_response=cast("Any", body),
     )
     extract_cookies_to_jar(response.cookies, response.request, response.raw)
+
+
+def as_async_response(response: Response) -> AsyncResponse:
+    if isinstance(response, AsyncResponse):
+        return response
+    ensure_raw(response)
+    original = getattr(response.raw, "_original_response", None)
+    body = _ResponseBody(response.content or b"", getattr(original, "msg", Message()))
+    raw = urllib3.AsyncHTTPResponse(
+        body=body,
+        preload_content=False,
+        original_response=cast("Any", body),
+    )
+    # AsyncResponse.iter_content reads raw even when content is cached. Keep
+    # genuine, initially unconsumed async raw data for both iteration and reads.
+    response.raw = raw
+    response._content = False
+    response._content_consumed = False
+    response.__class__ = AsyncResponse
+    return cast("AsyncResponse", response)
 
 
 def build_response(

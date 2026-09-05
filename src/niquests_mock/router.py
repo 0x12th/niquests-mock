@@ -16,7 +16,7 @@ from niquests_mock.diagnostics import pattern_summary, request_summary
 from niquests_mock.exceptions import AllMockedAssertionError, NoMockAddress
 from niquests_mock.matchers import M, RequestPattern, _resolve_url
 from niquests_mock.models import UNSET, Call, UnsetType
-from niquests_mock.responses import build_response, ensure_raw
+from niquests_mock.responses import as_async_response, build_response, ensure_raw
 from niquests_mock.types import (
     ContentMatcher,
     HeaderPattern,
@@ -441,7 +441,7 @@ class MockRouter:
             response = await route._resolve_async(request, kwargs)
             if response is None:
                 return await _original(adapter, request, **kwargs)
-            return response
+            return as_async_response(response)
 
         original_session_send = Session.send
 
