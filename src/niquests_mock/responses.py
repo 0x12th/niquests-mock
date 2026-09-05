@@ -1,5 +1,6 @@
 from datetime import timedelta
 from email.message import Message
+from email.utils import formatdate
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from io import BytesIO
@@ -54,22 +55,35 @@ def ensure_raw(response: Response) -> None:
     message = Message()
     for name, value in response.headers.items():
         message[name] = value
-    for cookie in response.cookies:
-        encoded: SimpleCookie = SimpleCookie()
-        encoded[cookie.name] = cookie.value or ""
-        encoded[cookie.name]["path"] = cookie.path or "/"
-        if cookie.domain:
-            encoded[cookie.name]["domain"] = cookie.domain
-        if cookie.secure:
-            encoded[cookie.name]["secure"] = True
-        message["Set-Cookie"] = encoded[cookie.name].OutputString()
     body = _ResponseBody(response.content or b"", message)
     response.raw = urllib3.HTTPResponse(
         body=body,
         preload_content=False,
         original_response=cast("Any", body),
     )
+    # Parse header cookies before adding jar cookies to transport metadata.
+    # Re-extracting synthesized cookies into the response jar would duplicate
+    # domainless cookies under the request host and break name-based lookup.
     extract_cookies_to_jar(response.cookies, response.request, response.raw)
+    for cookie in response.cookies:
+        encoded: SimpleCookie = SimpleCookie()
+        encoded[cookie.name] = cookie.value or ""
+        encoded[cookie.name]["path"] = cookie.path or "/"
+        if cookie.domain_specified:
+            encoded[cookie.name]["domain"] = cookie.domain
+        if cookie.secure:
+            encoded[cookie.name]["secure"] = True
+        if cookie.expires is not None:
+            encoded[cookie.name]["expires"] = formatdate(cookie.expires, usegmt=True)
+        if cookie.has_nonstandard_attr("HttpOnly"):
+            encoded[cookie.name]["httponly"] = True
+        if cookie.has_nonstandard_attr("SameSite"):
+            encoded[cookie.name]["samesite"] = cookie.get_nonstandard_attr("SameSite")
+        if cookie.comment:
+            encoded[cookie.name]["comment"] = cookie.comment
+        if cookie.version:
+            encoded[cookie.name]["version"] = str(cookie.version)
+        message["Set-Cookie"] = encoded[cookie.name].OutputString()
 
 
 def as_async_response(response: Response) -> AsyncResponse:

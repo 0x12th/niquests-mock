@@ -157,8 +157,23 @@ def test_async_stream_supports_real_response_reading_and_close(body):
             cached = await session.get("https://example.test/stream", stream=True)
             assert await cached.content == body
             await cached.close()
+
+    asyncio.run(run())
+
+
+def test_async_stream_context_manager():
+    import inspect
+
+    from niquests.models import AsyncResponse
+
+    if not inspect.iscoroutinefunction(AsyncResponse.__aenter__):
+        pytest.skip("niquests 3.17 has a synchronous AsyncResponse.__aenter__")
+
+    async def run():
+        async with niquests.AsyncSession() as session, MockRouter() as router:
+            router.get("https://example.test/stream").respond(text="managed")
             async with await session.get("https://example.test/stream", stream=True) as managed:
-                assert await managed.content == body
+                assert await managed.content == b"managed"
 
     asyncio.run(run())
 
@@ -277,5 +292,87 @@ def test_cancelled_async_call_records_cancellation(monkeypatch, pass_through):
             assert route.calls[0].exception is caught.value
             assert route.calls[0].response is None
         assert MockRouter.current_or_none() is None
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_response_cookie_lookup_is_unambiguous(asynchronous):
+    async def run():
+        with MockRouter() as router:
+            router.get("https://example.test/cookies").respond(cookies={"foo": "bar"})
+            if asynchronous:
+                response = await niquests.arequest("GET", "https://example.test/cookies")
+            else:
+                response = niquests.get("https://example.test/cookies")
+            assert response.cookies["foo"] == "bar"
+            assert len(response.cookies) == 1
+
+    asyncio.run(run())
+
+
+def test_return_value_cookie_attributes_survive_session_extraction():
+    from niquests.cookies import create_cookie
+    from niquests.models import Response
+
+    response = Response()
+    response.status_code = 200
+    response.cookies.set_cookie(
+        create_cookie(
+            "restricted",
+            "value",
+            domain="example.test",
+            path="/private",
+            secure=True,
+            expires=2000000000,
+            rest={"HttpOnly": None, "SameSite": "Strict"},
+        )
+    )
+    with MockRouter() as router, niquests.Session() as session:
+        router.get("https://example.test/private").mock(return_value=response)
+        session.get("https://example.test/private")
+        cookie = next(iter(session.cookies))
+        assert cookie.expires == 2000000000
+        assert cookie.has_nonstandard_attr("HttpOnly")
+        assert cookie.get_nonstandard_attr("SameSite") == "Strict"
+        assert cookie.secure
+        assert cookie.path == "/private"
+
+
+def test_async_stream_text_json_and_lines():
+    async def run():
+        async with niquests.AsyncSession() as session, MockRouter() as router:
+            router.get("https://example.test/lines").respond(text="first\n☃\n")
+            router.get("https://example.test/json").respond(json={"ok": True})
+            response = await session.get("https://example.test/lines", stream=True)
+            assert [line async for line in response.iter_lines(decode_unicode=True)] == [
+                "first",
+                "☃",
+            ]
+            await response.close()
+            response = await session.get("https://example.test/lines", stream=True)
+            assert await response.text == "first\n☃\n"
+            await response.close()
+            response = await session.get("https://example.test/json", stream=True)
+            assert await response.json() == {"ok": True}
+            await response.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_live_pass_through_records_response(asynchronous):
+    from test_api import local_http_url
+
+    async def run():
+        with local_http_url() as url, MockRouter() as router:
+            route = router.get(url).pass_through()
+            if asynchronous:
+                response = await niquests.arequest("GET", url)
+            else:
+                response = niquests.get(url)
+            assert response.text == "live"
+            assert route.calls[0].response is response
+            assert route.calls[0].exception is None
 
     asyncio.run(run())

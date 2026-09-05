@@ -248,7 +248,11 @@ async def test_async_side_effect():
 ### Async Usage
 
 `MockRouter` supports async context-manager use and intercepts `niquests` async
-adapter send calls for the active context.
+adapter send calls for the active context. With `stream=True`, mocked requests return
+a real `niquests.AsyncResponse` supporting awaited content/text/JSON, asynchronous
+iteration, and `await response.close()`. Async response context managers require a
+niquests version with an asynchronous `AsyncResponse.__aenter__` (3.17.0 has an
+upstream limitation).
 
 ```python
 async def test_async_context_manager():
