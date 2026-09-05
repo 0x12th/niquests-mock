@@ -11,6 +11,7 @@ from niquests.cookies import RequestsCookieJar, cookiejar_from_dict, extract_coo
 from niquests.models import AsyncResponse, PreparedRequest, Response
 from niquests.packages import urllib3
 from niquests.structures import CaseInsensitiveDict
+from niquests.utils import get_encoding_from_headers
 
 from niquests_mock.models import UNSET, UnsetType
 
@@ -122,6 +123,7 @@ def build_response(
     response.url = request.url
     response.status_code = status_code
     response.headers = CaseInsensitiveDict(headers or {})
+    response.encoding = get_encoding_from_headers(response.headers)
     response.reason = _reason_phrase(status_code, reason)
     response.elapsed = timedelta(0)
 
