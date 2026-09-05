@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## Unreleased
 
+## 0.5.1 - 2026-09-05
+
 ### Changed
 
 - Updated locked runtime and development dependencies, including niquests 3.21.1, orjson 3.12.0, Ruff 0.16.6, and ty 0.0.78, and moved to the uv-build 0.12 series.
