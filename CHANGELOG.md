@@ -7,6 +7,18 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## Unreleased
 
+### Fixed
+
+- Preserved Session response hooks, redirects, and cookie handling by intercepting selected transport adapters, including custom mounted adapters.
+- Returned async streaming responses with working content, text, JSON, iteration, and close operations.
+- Recorded pass-through responses, transport failures, and cancelled asynchronous calls on the corresponding `Call`, including concurrent requests.
+- Preserved response cookie metadata without duplicating cookies during Session extraction.
+- Returned empty response bodies as bytes and honored response Content-Type encodings.
+- Normalized literal URLs with niquests preparation, including Unicode, spaces, IDNA hostnames, host casing, and empty paths.
+- Matched `host` against the hostname rather than including ports, credentials, or IPv6 brackets.
+- Preserved semicolon path segments when matching `path`, avoiding both missed and unintended matches.
+- Skipped unused-route assertions after failed, skipped, or xfailed pytest setup and test phases, while still cleaning up the router.
+
 ## 0.5.0 - 2026-07-26
 
 ### Added
