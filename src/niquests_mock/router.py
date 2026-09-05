@@ -255,11 +255,11 @@ class MockRoute:
         if isinstance(self._side_effect, type) and issubclass(self._side_effect, Exception):
             raise self._side_effect()
 
-    def _resolve_sync(self, request: PreparedRequest, kwargs: dict[str, Any]) -> Response | None:
+    def _resolve_sync(self, request: PreparedRequest, kwargs: dict[str, Any]) -> Response | Call:
         call = self._record(request, kwargs)
         try:
             if self._pass_through:
-                return None
+                return call
             self._raise_side_effect()
             if callable(self._side_effect):
                 response = cast("SyncSideEffect", self._side_effect)(request)
@@ -279,11 +279,11 @@ class MockRoute:
 
     async def _resolve_async(
         self, request: PreparedRequest, kwargs: dict[str, Any]
-    ) -> Response | None:
+    ) -> Response | Call:
         call = self._record(request, kwargs)
         try:
             if self._pass_through:
-                return None
+                return call
             self._raise_side_effect()
             if callable(self._side_effect):
                 response = cast("Any", self._side_effect)(request)
@@ -403,7 +403,7 @@ class MockRouter:
         return router
 
     @classmethod
-    def _install_patches(cls) -> None:
+    def _install_patches(cls) -> None:  # noqa: PLR0915 - Keep paired transport wrappers together.
         if cls._sync_patch is not None or cls._async_patch is not None:
             if cls._sync_patch is not None and cls._async_patch is not None:
                 return
@@ -426,8 +426,14 @@ class MockRouter:
                 response = route._resolve_sync(request, kwargs)
             except TypeError as exc:
                 raise _MockTypeError(exc) from exc
-            if response is None:
-                return adapter.send(request, **kwargs)
+            if isinstance(response, Call):
+                call = response
+                try:
+                    call.response = adapter.send(request, **kwargs)
+                except Exception as exc:
+                    call.exception = exc
+                    raise
+                return cast("Response", call.response)
             return response
 
         async def async_send(
@@ -444,8 +450,14 @@ class MockRouter:
                     raise NoMockAddress(router._no_mock_message(request))
                 return await adapter.send(request, **kwargs)
             response = await route._resolve_async(request, kwargs)
-            if response is None:
-                return await adapter.send(request, **kwargs)
+            if isinstance(response, Call):
+                call = response
+                try:
+                    call.response = await adapter.send(request, **kwargs)
+                except Exception as exc:
+                    call.exception = exc
+                    raise
+                return cast("Response", call.response)
             return as_async_response(response)
 
         original_session_send = Session.send

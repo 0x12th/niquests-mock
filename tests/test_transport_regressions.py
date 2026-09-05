@@ -161,3 +161,84 @@ def test_async_stream_supports_real_response_reading_and_close(body):
                 assert await managed.content == body
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("fails", [False, True])
+def test_pass_through_records_transport_outcome(monkeypatch, asynchronous, fails):
+    from niquests.adapters import AsyncHTTPAdapter, HTTPAdapter
+
+    from niquests_mock import build_response
+
+    error = niquests.exceptions.ConnectionError("transport failed")
+
+    def transport(adapter, request, **kwargs):
+        if fails:
+            raise error
+        return build_response(request, text="live")
+
+    async def async_transport(adapter, request, **kwargs):
+        return transport(adapter, request, **kwargs)
+
+    monkeypatch.setattr(HTTPAdapter, "send", transport)
+    monkeypatch.setattr(AsyncHTTPAdapter, "send", async_transport)
+
+    async def run():
+        with MockRouter() as router:
+            route = router.get("https://example.test/live").pass_through()
+
+            async def send():
+                if asynchronous:
+                    return await niquests.arequest("GET", "https://example.test/live")
+                return niquests.get("https://example.test/live")
+
+            if fails:
+                with pytest.raises(niquests.exceptions.ConnectionError) as caught:
+                    await send()
+                assert caught.value is error
+                assert route.calls[0].exception is error
+                assert route.calls[0].response is None
+            else:
+                response = await send()
+                assert route.calls[0].response is response
+                assert route.calls[0].exception is None
+            route.assert_called_once()
+            assert router.calls[0] is route.calls[0]
+
+    asyncio.run(run())
+
+
+def test_concurrent_pass_through_outcomes_stay_with_their_requests(monkeypatch):
+    from niquests.adapters import AsyncHTTPAdapter
+
+    from niquests_mock import build_response
+
+    async def run():
+        first_started = asyncio.Event()
+        release_first = asyncio.Event()
+
+        async def transport(adapter, request, **kwargs):
+            if request.url.endswith("/first"):
+                first_started.set()
+                await release_first.wait()
+            else:
+                release_first.set()
+            return build_response(request, text=request.url)
+
+        monkeypatch.setattr(AsyncHTTPAdapter, "send", transport)
+        with MockRouter() as router:
+            route = router.get(host="example.test").pass_through()
+            async with niquests.AsyncSession() as session:
+                first = asyncio.create_task(session.get("https://example.test/first"))
+                await asyncio.wait_for(first_started.wait(), timeout=2)
+                second = await session.get("https://example.test/second")
+                first_response = await first
+            assert route.call_count == 2
+            assert route.calls[0].response is first_response
+            assert route.calls[1].response is second
+            assert [call.response.url for call in route.calls if call.response is not None] == [
+                "https://example.test/first",
+                "https://example.test/second",
+            ]
+
+    asyncio.run(run())
