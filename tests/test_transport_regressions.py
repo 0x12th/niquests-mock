@@ -266,10 +266,15 @@ def test_cancelled_async_call_records_cancellation(monkeypatch, pass_through):
     async def run():
         started = asyncio.Event()
         waiting = asyncio.Event()
+        cancellations = []
 
         async def callback(request):
             started.set()
-            await waiting.wait()
+            try:
+                await waiting.wait()
+            except asyncio.CancelledError as exc:
+                cancellations.append(exc)
+                raise
             raise AssertionError("cancelled call resumed")
 
         async def transport(adapter, request, **kwargs):
@@ -286,10 +291,13 @@ def test_cancelled_async_call_records_cancellation(monkeypatch, pass_through):
                 task = asyncio.create_task(session.get("https://example.test/cancel"))
                 await asyncio.wait_for(started.wait(), timeout=2)
                 task.cancel()
-                with pytest.raises(asyncio.CancelledError) as caught:
+                with pytest.raises(asyncio.CancelledError):
                     await task
+                assert task.cancelled()
             route.assert_called_once()
-            assert route.calls[0].exception is caught.value
+            # Python 3.10 may copy cancellation when it crosses a Task boundary.
+            assert len(cancellations) == 1
+            assert route.calls[0].exception is cancellations[0]
             assert route.calls[0].response is None
         assert MockRouter.current_or_none() is None
 
