@@ -261,6 +261,12 @@ class RequestPattern:
     _needs_urlparse: bool = field(init=False, default=False, repr=False)
 
     def __post_init__(self) -> None:
+        if isinstance(self.url, str) and "://" in self.url:
+            # Keep relative patterns unresolved until with_base_url(), and use
+            # niquests' own canonical form for both matching and router indexing.
+            prepared = PreparedRequest()
+            prepared.prepare_url(self.url, None)
+            self.url = prepared.url
         if isinstance(self.url, str) and self.params:
             self._url_no_query = _strip_query(self.url)
         if self.params:
