@@ -23,4 +23,4 @@ class Call:
     kwargs: dict[str, Any] = field(default_factory=dict)
     route: "MockRoute | None" = None
     response: Response | None = None
-    exception: Exception | None = None
+    exception: BaseException | None = None

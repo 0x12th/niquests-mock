@@ -242,3 +242,40 @@ def test_concurrent_pass_through_outcomes_stay_with_their_requests(monkeypatch):
             ]
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("pass_through", [False, True])
+def test_cancelled_async_call_records_cancellation(monkeypatch, pass_through):
+    from niquests.adapters import AsyncHTTPAdapter
+
+    async def run():
+        started = asyncio.Event()
+        waiting = asyncio.Event()
+
+        async def callback(request):
+            started.set()
+            await waiting.wait()
+            raise AssertionError("cancelled call resumed")
+
+        async def transport(adapter, request, **kwargs):
+            return await callback(request)
+
+        monkeypatch.setattr(AsyncHTTPAdapter, "send", transport)
+        with MockRouter() as router:
+            route = router.get("https://example.test/cancel")
+            if pass_through:
+                route.pass_through()
+            else:
+                route.mock(side_effect=callback)
+            async with niquests.AsyncSession() as session:
+                task = asyncio.create_task(session.get("https://example.test/cancel"))
+                await asyncio.wait_for(started.wait(), timeout=2)
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError) as caught:
+                    await task
+            route.assert_called_once()
+            assert route.calls[0].exception is caught.value
+            assert route.calls[0].response is None
+        assert MockRouter.current_or_none() is None
+
+    asyncio.run(run())

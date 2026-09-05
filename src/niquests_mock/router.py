@@ -273,7 +273,7 @@ class MockRoute:
             raise TypeError(
                 f"Matched route has no configured response: {pattern_summary(self.pattern)}"
             )
-        except Exception as exc:
+        except BaseException as exc:
             call.exception = exc
             raise
 
@@ -299,7 +299,7 @@ class MockRoute:
             raise TypeError(
                 f"Matched route has no configured response: {pattern_summary(self.pattern)}"
             )
-        except Exception as exc:
+        except BaseException as exc:
             call.exception = exc
             raise
 
@@ -430,7 +430,7 @@ class MockRouter:
                 call = response
                 try:
                     call.response = adapter.send(request, **kwargs)
-                except Exception as exc:
+                except BaseException as exc:
                     call.exception = exc
                     raise
                 return cast("Response", call.response)
@@ -454,7 +454,7 @@ class MockRouter:
                 call = response
                 try:
                     call.response = await adapter.send(request, **kwargs)
-                except Exception as exc:
+                except BaseException as exc:
                     call.exception = exc
                     raise
                 return cast("Response", call.response)
