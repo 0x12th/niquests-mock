@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from typing import TypedDict, cast
 
 import pytest
@@ -13,6 +13,17 @@ class RouterKwargs(TypedDict, total=False):
 
 
 _ALLOWED_MARKER_KWARGS = frozenset(RouterKwargs.__annotations__)
+_TEST_REPORTS = pytest.StashKey[dict[str, pytest.TestReport]]()
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_makereport(
+    item: pytest.Item,
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    report = yield
+    if report.when is not None:
+        item.stash.setdefault(_TEST_REPORTS, {})[report.when] = report
+    return report
 
 
 def _router_kwargs_from_marker(request: pytest.FixtureRequest) -> RouterKwargs:
@@ -41,12 +52,21 @@ def pytest_configure(config: pytest.Config) -> None:
 @pytest.fixture
 def niquests_mock(request: pytest.FixtureRequest) -> Iterator[MockRouter]:
     kwargs = _router_kwargs_from_marker(request)
-    with MockRouter(
+    mock_router = MockRouter(
         assert_all_mocked=kwargs.get("assert_all_mocked", True),
         assert_all_called=kwargs.get("assert_all_called", False),
         base_url=kwargs.get("base_url"),
-    ) as mock_router:
+    )
+    mock_router.start()
+    try:
         yield mock_router
+    finally:
+        mock_router.stop()
+
+    # Pytest resumes yield fixtures normally even when setup or the test failed.
+    reports = request.node.stash.get(_TEST_REPORTS, {})
+    if all(phase in reports and reports[phase].passed for phase in ("setup", "call")):
+        mock_router.assert_all()
 
 
 @pytest.fixture
