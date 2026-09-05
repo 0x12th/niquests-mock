@@ -8,7 +8,7 @@ from types import TracebackType
 from typing import Any, ParamSpec, TypeVar, cast
 from unittest.mock import patch
 
-from niquests.async_session import AsyncSession
+from niquests.adapters import AsyncHTTPAdapter, HTTPAdapter
 from niquests.models import PreparedRequest, Response
 from niquests.sessions import Session
 
@@ -16,7 +16,7 @@ from niquests_mock.diagnostics import pattern_summary, request_summary
 from niquests_mock.exceptions import AllMockedAssertionError, NoMockAddress
 from niquests_mock.matchers import M, RequestPattern, _resolve_url
 from niquests_mock.models import UNSET, Call, UnsetType
-from niquests_mock.responses import build_response
+from niquests_mock.responses import build_response, ensure_raw
 from niquests_mock.types import (
     ContentMatcher,
     HeaderPattern,
@@ -29,6 +29,13 @@ from niquests_mock.types import (
 
 P = ParamSpec("P")
 R = TypeVar("R")
+
+
+class _MockTypeError(Exception):
+    """Carry callback TypeErrors past Session's legacy-adapter retry."""
+
+    def __init__(self, error: TypeError) -> None:
+        self.error = error
 
 
 def _route_summary(route: "MockRoute") -> str:
@@ -229,6 +236,7 @@ class MockRoute:
     def _finalize(self, call: Call, response: Response) -> Response:
         response.request = call.request
         response.url = response.url or call.request.url
+        ensure_raw(response)
         call.response = response
         return response
 
@@ -293,6 +301,7 @@ class MockRouter:
     )
     _sync_patch: Any = None
     _async_patch: Any = None
+    _session_patch: Any = None
     _patch_depth: int = 0
     _patch_lock = RLock()
 
@@ -392,52 +401,72 @@ class MockRouter:
             raise RuntimeError("MockRouter patch state is inconsistent.")
 
         def sync_send(
-            session: Session,
+            adapter: HTTPAdapter,
             request: PreparedRequest,
             *,
-            _original: Any = Session.send,
+            _original: Any = HTTPAdapter.send,
             **kwargs: Any,
         ) -> Response:
             router = cls.current_or_none()
             if router is None:
-                return _original(session, request, **kwargs)
+                return _original(adapter, request, **kwargs)
             route = router.match(request)
             if route is None:
                 if router.assert_all_mocked:
                     raise NoMockAddress(router._no_mock_message(request))
-                return _original(session, request, **kwargs)
-            response = route._resolve_sync(request, kwargs)
+                return _original(adapter, request, **kwargs)
+            try:
+                response = route._resolve_sync(request, kwargs)
+            except TypeError as exc:
+                raise _MockTypeError(exc) from exc
             if response is None:
-                return _original(session, request, **kwargs)
+                return _original(adapter, request, **kwargs)
             return response
 
         async def async_send(
-            session: AsyncSession,
+            adapter: AsyncHTTPAdapter,
             request: PreparedRequest,
             *,
-            _original: Any = AsyncSession.send,
+            _original: Any = AsyncHTTPAdapter.send,
             **kwargs: Any,
         ) -> Response:
             router = cls.current_or_none()
             if router is None:
-                return await _original(session, request, **kwargs)
+                return await _original(adapter, request, **kwargs)
             route = router.match(request)
             if route is None:
                 if router.assert_all_mocked:
                     raise NoMockAddress(router._no_mock_message(request))
-                return await _original(session, request, **kwargs)
+                return await _original(adapter, request, **kwargs)
             response = await route._resolve_async(request, kwargs)
             if response is None:
-                return await _original(session, request, **kwargs)
+                return await _original(adapter, request, **kwargs)
             return response
 
-        cls._sync_patch = patch.object(Session, "send", sync_send)
-        cls._async_patch = patch.object(AsyncSession, "send", async_send)
+        original_session_send = Session.send
+
+        @wraps(original_session_send)
+        def session_send(session: Session, request: PreparedRequest, **kwargs: Any) -> Response:
+            # Interception stays at the adapter boundary. Only unwrap errors here;
+            # otherwise niquests mistakes callback TypeErrors for old adapter APIs
+            # and executes the callback a second time.
+            try:
+                return original_session_send(session, request, **kwargs)
+            except _MockTypeError as exc:
+                raise exc.error from None
+
+        cls._session_patch = patch.object(Session, "send", session_send)
+        cls._session_patch.start()
+        cls._sync_patch = patch.object(HTTPAdapter, "send", sync_send)
+        cls._async_patch = patch.object(AsyncHTTPAdapter, "send", async_send)
         cls._sync_patch.start()
         cls._async_patch.start()
 
     @classmethod
     def _remove_patches(cls) -> None:
+        if cls._session_patch is not None:
+            cls._session_patch.stop()
+            cls._session_patch = None
         if cls._sync_patch is not None:
             cls._sync_patch.stop()
             cls._sync_patch = None

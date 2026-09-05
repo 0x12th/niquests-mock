@@ -525,16 +525,16 @@ def test_niquests_runtime_contracts_are_supported() -> None:
 def test_original_sync_send_contract_is_preserved_for_passthrough_and_unmatched(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from niquests.adapters import HTTPAdapter
     from niquests.models import PreparedRequest, Response
-    from niquests.sessions import Session
 
     calls: list[tuple[str | None, dict[str, Any]]] = []
 
-    def original_send(session: Session, request: PreparedRequest, **kwargs: Any) -> Response:
+    def original_send(adapter: HTTPAdapter, request: PreparedRequest, **kwargs: Any) -> Response:
         calls.append((request.url, dict(kwargs)))
         return nmock.build_response(request, status_code=218, text="original sync")
 
-    monkeypatch.setattr(Session, "send", original_send)
+    monkeypatch.setattr(HTTPAdapter, "send", original_send)
 
     with MockRouter(assert_all_mocked=False) as router:
         router.get("https://api.example.test/pass-through").pass_through()
@@ -555,20 +555,20 @@ def test_original_sync_send_contract_is_preserved_for_passthrough_and_unmatched(
 def test_original_async_send_contract_is_preserved_for_passthrough_and_unmatched(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from niquests.async_session import AsyncSession
+    from niquests.adapters import AsyncHTTPAdapter
     from niquests.models import PreparedRequest, Response
 
     calls: list[tuple[str | None, dict[str, Any]]] = []
 
     async def original_send(
-        session: AsyncSession,
+        adapter: AsyncHTTPAdapter,
         request: PreparedRequest,
         **kwargs: Any,
     ) -> Response:
         calls.append((request.url, dict(kwargs)))
         return nmock.build_response(request, status_code=219, text="original async")
 
-    monkeypatch.setattr(AsyncSession, "send", original_send)
+    monkeypatch.setattr(AsyncHTTPAdapter, "send", original_send)
 
     async def run() -> None:
         async with MockRouter(assert_all_mocked=False) as router:

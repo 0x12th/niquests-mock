@@ -247,8 +247,8 @@ async def test_async_side_effect():
 
 ### Async Usage
 
-`MockRouter` supports async context-manager use and patches `niquests` async
-send calls for the active context.
+`MockRouter` supports async context-manager use and intercepts `niquests` async
+adapter send calls for the active context.
 
 ```python
 async def test_async_context_manager():
@@ -270,7 +270,7 @@ The active router is stored in a Python `ContextVar`.
 - New threads do not automatically inherit the active router context. If code under
   test performs HTTP calls in another thread, create or start a `MockRouter` in that
   thread, or explicitly propagate the Python context yourself.
-- The `niquests` send methods are patched process-wide while at least one router is
+- The `niquests` transport methods are patched process-wide while at least one router is
   active, but route selection still depends on the current context. A patched send
   call with no active router in its context falls back to the original transport.
 
@@ -306,8 +306,16 @@ Current non-goals:
 - stable internals for `MockRouter` patch lifecycle or route storage;
 - supporting `niquests` versions below the package requirement in `pyproject.toml`.
 
-`niquests-mock` patches `niquests.sessions.Session.send` and
-`niquests.async_session.AsyncSession.send`. Compatibility depends on those methods
-continuing to accept a prepared request and keyword arguments in the shape used by
-current supported `niquests` versions. Regression tests cover sync and async delegation
-to the original send methods for pass-through and unmatched requests.
+`niquests-mock` intercepts `niquests.adapters.HTTPAdapter.send` and
+`AsyncHTTPAdapter.send`, below the Session pipeline, preserving response hooks,
+redirects, and session cookies (including `Set-Cookie` and `respond(cookies=...)`).
+A small `Session.send` wrapper preserves callback `TypeError` exceptions without
+triggering niquests' legacy-adapter retry. Compatibility is tested from niquests
+3.17.0 onward and depends on its adapter and response contracts.
+
+The built-in HTTP adapters and subclasses inheriting their `send` implementation
+are intercepted. Custom adapters overriding `send` are outside this boundary and
+can perform real I/O even in strict mode. Connection-level hooks, wire-level
+streaming, and HTTP/2 or HTTP/3 multiplexing are not simulated; mocked responses
+are resolved immediately. Pass-through and unmatched non-strict requests delegate
+to the original adapter.

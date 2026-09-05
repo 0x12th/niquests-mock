@@ -1,10 +1,15 @@
 from datetime import timedelta
+from email.message import Message
 from http import HTTPStatus
+from http.cookies import SimpleCookie
+from io import BytesIO
+from types import SimpleNamespace
 from typing import Any, cast
 
 import orjson
-from niquests.cookies import RequestsCookieJar, cookiejar_from_dict
+from niquests.cookies import RequestsCookieJar, cookiejar_from_dict, extract_cookies_to_jar
 from niquests.models import PreparedRequest, Response
+from niquests.packages import urllib3
 from niquests.structures import CaseInsensitiveDict
 
 from niquests_mock.models import UNSET, UnsetType
@@ -34,6 +39,30 @@ def _reason_phrase(status_code: int, reason: str | None) -> str:
         return str(status_code)
 
 
+def ensure_raw(response: Response) -> None:
+    """Supply the raw transport metadata used by Session cookies and redirects."""
+    if response.raw is not None:
+        return
+    message = Message()
+    for name, value in response.headers.items():
+        message[name] = value
+    for cookie in response.cookies:
+        encoded: SimpleCookie = SimpleCookie()
+        encoded[cookie.name] = cookie.value or ""
+        encoded[cookie.name]["path"] = cookie.path or "/"
+        if cookie.domain:
+            encoded[cookie.name]["domain"] = cookie.domain
+        if cookie.secure:
+            encoded[cookie.name]["secure"] = True
+        message["Set-Cookie"] = encoded[cookie.name].OutputString()
+    response.raw = urllib3.HTTPResponse(
+        body=BytesIO(response.content or b""),
+        preload_content=False,
+        original_response=cast("Any", SimpleNamespace(msg=message)),
+    )
+    extract_cookies_to_jar(response.cookies, response.request, response.raw)
+
+
 def build_response(
     request: PreparedRequest,
     *,
@@ -58,12 +87,13 @@ def build_response(
         response.headers.setdefault("Content-Type", default_content_type)
         response.encoding = "utf-8"
 
-    response._content = body
+    response._content = body or b""
     response._content_consumed = True
     if cookies:
         response.cookies = cast("RequestsCookieJar", cookiejar_from_dict(cookies))
     if body is not None:
         response.headers.setdefault("Content-Length", str(len(body)))
+    ensure_raw(response)
     return response
 
 
