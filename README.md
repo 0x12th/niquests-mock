@@ -306,16 +306,16 @@ Current non-goals:
 - stable internals for `MockRouter` patch lifecycle or route storage;
 - supporting `niquests` versions below the package requirement in `pyproject.toml`.
 
-`niquests-mock` intercepts `niquests.adapters.HTTPAdapter.send` and
-`AsyncHTTPAdapter.send`, below the Session pipeline, preserving response hooks,
+`niquests-mock` wraps adapters selected by `Session.get_adapter` and
+`AsyncSession.get_adapter`, below the Session pipeline, preserving response hooks,
 redirects, and session cookies (including `Set-Cookie` and `respond(cookies=...)`).
 A small `Session.send` wrapper preserves callback `TypeError` exceptions without
 triggering niquests' legacy-adapter retry. Compatibility is tested from niquests
 3.17.0 onward and depends on its adapter and response contracts.
 
-The built-in HTTP adapters and subclasses inheriting their `send` implementation
-are intercepted. Custom adapters overriding `send` are outside this boundary and
-can perform real I/O even in strict mode. Connection-level hooks, wire-level
-streaming, and HTTP/2 or HTTP/3 multiplexing are not simulated; mocked responses
+Both built-in and custom mounted adapters are intercepted without replacing the
+session's adapter registrations. Direct adapter calls outside a Session are not
+intercepted. Connection-level hooks, wire-level streaming, and HTTP/2 or HTTP/3
+multiplexing are not simulated; mocked responses
 are resolved immediately. Pass-through and unmatched non-strict requests delegate
 to the original adapter.

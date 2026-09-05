@@ -2,13 +2,13 @@ import inspect
 from collections.abc import Callable
 from contextvars import ContextVar, Token
 from copy import deepcopy
-from functools import wraps
+from functools import partial, wraps
 from threading import RLock
 from types import TracebackType
 from typing import Any, ParamSpec, TypeVar, cast
 from unittest.mock import patch
 
-from niquests.adapters import AsyncHTTPAdapter, HTTPAdapter
+from niquests.async_session import AsyncSession
 from niquests.models import PreparedRequest, Response
 from niquests.sessions import Session
 
@@ -29,6 +29,15 @@ from niquests_mock.types import (
 
 P = ParamSpec("P")
 R = TypeVar("R")
+
+
+class _AdapterProxy:
+    def __init__(self, adapter: Any, send: Callable[..., Any]) -> None:
+        self._adapter = adapter
+        self.send = send
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._adapter, name)
 
 
 class _MockTypeError(Exception):
@@ -401,46 +410,42 @@ class MockRouter:
             raise RuntimeError("MockRouter patch state is inconsistent.")
 
         def sync_send(
-            adapter: HTTPAdapter,
+            adapter: Any,
             request: PreparedRequest,
-            *,
-            _original: Any = HTTPAdapter.send,
             **kwargs: Any,
         ) -> Response:
             router = cls.current_or_none()
             if router is None:
-                return _original(adapter, request, **kwargs)
+                return adapter.send(request, **kwargs)
             route = router.match(request)
             if route is None:
                 if router.assert_all_mocked:
                     raise NoMockAddress(router._no_mock_message(request))
-                return _original(adapter, request, **kwargs)
+                return adapter.send(request, **kwargs)
             try:
                 response = route._resolve_sync(request, kwargs)
             except TypeError as exc:
                 raise _MockTypeError(exc) from exc
             if response is None:
-                return _original(adapter, request, **kwargs)
+                return adapter.send(request, **kwargs)
             return response
 
         async def async_send(
-            adapter: AsyncHTTPAdapter,
+            adapter: Any,
             request: PreparedRequest,
-            *,
-            _original: Any = AsyncHTTPAdapter.send,
             **kwargs: Any,
         ) -> Response:
             router = cls.current_or_none()
             if router is None:
-                return await _original(adapter, request, **kwargs)
+                return await adapter.send(request, **kwargs)
             route = router.match(request)
             if route is None:
                 if router.assert_all_mocked:
                     raise NoMockAddress(router._no_mock_message(request))
-                return await _original(adapter, request, **kwargs)
+                return await adapter.send(request, **kwargs)
             response = await route._resolve_async(request, kwargs)
             if response is None:
-                return await _original(adapter, request, **kwargs)
+                return await adapter.send(request, **kwargs)
             return as_async_response(response)
 
         original_session_send = Session.send
@@ -457,8 +462,23 @@ class MockRouter:
 
         cls._session_patch = patch.object(Session, "send", session_send)
         cls._session_patch.start()
-        cls._sync_patch = patch.object(HTTPAdapter, "send", sync_send)
-        cls._async_patch = patch.object(AsyncHTTPAdapter, "send", async_send)
+        original_sync_adapter = Session.get_adapter
+        original_async_adapter = AsyncSession.get_adapter
+
+        def sync_adapter(session: Session, url: str) -> Any:
+            adapter = original_sync_adapter(session, url)
+            if cls.current_or_none() is None:
+                return adapter
+            return _AdapterProxy(adapter, partial(sync_send, adapter))
+
+        def async_adapter(session: AsyncSession, url: str) -> Any:
+            adapter = original_async_adapter(session, url)
+            if cls.current_or_none() is None:
+                return adapter
+            return _AdapterProxy(adapter, partial(async_send, adapter))
+
+        cls._sync_patch = patch.object(Session, "get_adapter", sync_adapter)
+        cls._async_patch = patch.object(AsyncSession, "get_adapter", async_adapter)
         cls._sync_patch.start()
         cls._async_patch.start()
 

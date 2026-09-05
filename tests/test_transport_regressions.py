@@ -102,20 +102,43 @@ def test_redirect_controls_and_limits(asynchronous):
     asyncio.run(run())
 
 
-def test_custom_adapter_override_is_outside_interception():
-    from niquests.adapters import HTTPAdapter
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_custom_adapter_override_is_intercepted(asynchronous):
+    from niquests.adapters import AsyncHTTPAdapter, HTTPAdapter
 
-    from niquests_mock import build_response
+    from niquests_mock import NoMockAddress, build_response
 
     class CustomAdapter(HTTPAdapter):
         def send(self, request, *_args, **_kwargs):
             return build_response(request, text="custom")
 
-    with niquests.Session() as session, MockRouter() as router:
-        session.mount("https://", CustomAdapter())
-        route = router.get("https://example.test/custom").respond(text="mocked")
-        assert session.get("https://example.test/custom").text == "custom"
-        route.assert_not_called()
+    class CustomAsyncAdapter(AsyncHTTPAdapter):
+        async def send(self, request, *_args, **_kwargs):
+            from niquests_mock.responses import as_async_response
+
+            return as_async_response(build_response(request, text="custom"))
+
+    async def run():
+        with MockRouter() as router:
+            route = router.get("https://example.test/custom").respond(text="mocked")
+            router.get("https://example.test/live").pass_through()
+            if asynchronous:
+                async with niquests.AsyncSession() as session:
+                    session.mount("https://", CustomAsyncAdapter())
+                    assert (await session.get("https://example.test/custom")).text == "mocked"
+                    assert (await session.get("https://example.test/live")).text == "custom"
+                    with pytest.raises(NoMockAddress):
+                        await session.get("https://example.test/unmatched")
+            else:
+                with niquests.Session() as session:
+                    session.mount("https://", CustomAdapter())
+                    assert session.get("https://example.test/custom").text == "mocked"
+                    assert session.get("https://example.test/live").text == "custom"
+                    with pytest.raises(NoMockAddress):
+                        session.get("https://example.test/unmatched")
+            route.assert_called_once()
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize("body", [b"", b"first\nsecond\n", "snowman ☃".encode()])
