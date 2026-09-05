@@ -104,7 +104,8 @@ def as_async_response(response: Response) -> AsyncResponse:
     response._content = False
     response._content_consumed = False
     response.__class__ = AsyncResponse
-    return cast("AsyncResponse", response)
+    # The runtime class changed; discard the earlier isinstance narrowing.
+    return cast("AsyncResponse", cast("object", response))
 
 
 def build_response(

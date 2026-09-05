@@ -251,8 +251,8 @@ async def test_async_side_effect():
 adapter send calls for the active context. With `stream=True`, mocked requests return
 a real `niquests.AsyncResponse` supporting awaited content/text/JSON, asynchronous
 iteration, and `await response.close()`. Async response context managers require a
-niquests version with an asynchronous `AsyncResponse.__aenter__` (3.17.0 has an
-upstream limitation).
+niquests version with an asynchronous `AsyncResponse.__aenter__`: verified with
+3.21.1; 3.17.0 has an upstream limitation.
 
 ```python
 async def test_async_context_manager():

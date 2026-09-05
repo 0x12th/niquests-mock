@@ -8,6 +8,7 @@ from types import TracebackType
 from typing import Any, ParamSpec, TypeVar, cast
 from unittest.mock import patch
 
+from niquests.adapters import AsyncBaseAdapter, BaseAdapter
 from niquests.async_session import AsyncSession
 from niquests.models import PreparedRequest, Response
 from niquests.sessions import Session
@@ -410,7 +411,7 @@ class MockRouter:
             raise RuntimeError("MockRouter patch state is inconsistent.")
 
         def sync_send(
-            adapter: Any,
+            adapter: BaseAdapter,
             request: PreparedRequest,
             **kwargs: Any,
         ) -> Response:
@@ -433,11 +434,11 @@ class MockRouter:
                 except BaseException as exc:
                     call.exception = exc
                     raise
-                return cast("Response", call.response)
+                return call.response
             return response
 
         async def async_send(
-            adapter: Any,
+            adapter: AsyncBaseAdapter,
             request: PreparedRequest,
             **kwargs: Any,
         ) -> Response:
