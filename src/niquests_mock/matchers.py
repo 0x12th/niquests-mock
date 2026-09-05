@@ -336,7 +336,7 @@ class RequestPattern:
         parsed = urlparse(request_url) if self._needs_urlparse and request_url is not None else None
         if not _match_text(self.scheme, parsed.scheme if parsed else None):
             return False
-        if not _match_text(self.host, parsed.netloc if parsed else None):
+        if not _match_text(self.host, parsed.hostname if parsed else None):
             return False
         if not _match_text(self.path, parsed.path if parsed else None):
             return False

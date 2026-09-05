@@ -88,3 +88,46 @@ def test_async_literal_url_matches_niquests_preparation():
         route.assert_called_once_with(url="https://api.example.test/café au lait")
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        ("https://api.example.test:8443/users", "api.example.test"),
+        ("https://user:password@api.example.test/users", "api.example.test"),
+        ("http://[::1]:8080/users", "::1"),
+        ("https://API.EXAMPLE.TEST/users", "api.example.test"),
+    ],
+)
+def test_host_matcher_uses_hostname_without_authority_components(url, host):
+    with MockRouter() as router:
+        route = router.get(nmock.M(host=host, path="/users")).respond(text="matched")
+        response = niquests.get(url)
+
+    assert response.text == "matched"
+    route.assert_called_once_with(host=host)
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        re.compile(r"^api\.example\.test$"),
+        nmock.endswith("example.test"),
+    ],
+)
+def test_nonliteral_host_matcher_receives_hostname(host):
+    with MockRouter() as router:
+        route = router.get(nmock.M(host=host)).respond(text="matched")
+        response = niquests.get("https://user:password@api.example.test:8443/users")
+
+    assert response.text == "matched"
+    route.assert_called_once_with(host=host)
+
+
+def test_host_matcher_does_not_match_hostname_in_userinfo():
+    with MockRouter() as router:
+        route = router.get(nmock.M(host=nmock.startswith("api.example.test"))).respond()
+        with pytest.raises(nmock.NoMockAddress):
+            niquests.get("https://api.example.test@other.example.test/users")
+
+    route.assert_not_called()
