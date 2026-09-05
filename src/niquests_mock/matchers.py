@@ -3,7 +3,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from re import Pattern
 from typing import Any, cast, overload
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import orjson
 from niquests.models import PreparedRequest
@@ -156,7 +156,7 @@ def _match_text(expected: TextMatcher | None, actual: str | None) -> bool:
 
 
 def _strip_query(url: str) -> str:
-    parsed = urlparse(url)
+    parsed = urlsplit(url)
     return parsed._replace(query="", fragment="").geturl()
 
 
@@ -193,7 +193,7 @@ def _match_normalized_params(
         return True
     if request_url is None:
         return False
-    actual_params = parse_qs(urlparse(request_url).query, keep_blank_values=True)
+    actual_params = parse_qs(urlsplit(request_url).query, keep_blank_values=True)
     for key, expected in expected_params.items():
         actual = actual_params.get(key)
         if actual is None or len(actual) != len(expected):
@@ -333,7 +333,7 @@ class RequestPattern:
                     return False
             elif not _match_value(self.url, request_url):
                 return False
-        parsed = urlparse(request_url) if self._needs_urlparse and request_url is not None else None
+        parsed = urlsplit(request_url) if self._needs_urlparse and request_url is not None else None
         if not _match_text(self.scheme, parsed.scheme if parsed else None):
             return False
         if not _match_text(self.host, parsed.hostname if parsed else None):
